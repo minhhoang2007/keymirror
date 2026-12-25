@@ -1,24 +1,43 @@
 #!/bin/bash
-# Build KeyMirror.app into ~/Applications
-set -e
+# Builds Tapper.app into ~/Applications. Pass a folder to put it somewhere else.
+set -eo pipefail
 cd "$(dirname "$0")"
-APP="$HOME/Applications/KeyMirror.app"
-mkdir -p build
-swiftc -O main.swift -o build/KeyMirror -framework Cocoa -framework ApplicationServices
-pkill -x KeyMirror 2>/dev/null || true
-rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
-cp build/KeyMirror "$APP/Contents/MacOS/KeyMirror"
-cp Info.plist "$APP/Contents/Info.plist"
+APP="${1:-$HOME/Applications}/Tapper.app"
+BIN="$APP/Contents/MacOS"
 
-# Sign with an Apple Development certificate if there is one, so the
-# Accessibility permission survives rebuilds. Otherwise sign ad-hoc.
-IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 "Apple Development" | sed -E 's/.*"(.*)"/\1/' || true)
-if [ -n "$IDENTITY" ]; then
-  echo "Signing with: $IDENTITY"
-  codesign --force --sign "$IDENTITY" "$APP"
+command -v swiftc >/dev/null || { echo "error: swiftc not found. Install Xcode and open it once."; exit 1; }
+
+# The helper that talks to the iPhone. Built from source when Rust is there, else a copy built before.
+export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
+if command -v cargo >/dev/null; then
+  cargo build --locked --release --manifest-path helper/Cargo.toml
+  HELPER=helper/target/release/tapper-helper
+elif [ -f helper/tapper-helper ]; then
+  HELPER=helper/tapper-helper
 else
-  echo "Signing ad-hoc (re-enable Accessibility after each rebuild)"
-  codesign --force --sign - "$APP"
+  echo "error: Rust not found. Run: brew install rustup && rustup default stable"
+  exit 1
 fi
-echo "Built $APP"
+
+# Compile next to the app first, so a failed build never leaves a broken app or silently keeps the old one.
+OUT=$(mktemp -d)
+trap 'rm -rf "$OUT"' EXIT
+swiftc -O -swift-version 5 -target arm64-apple-macos15.0 -o "$OUT/Tapper" app/main.swift app/Core.swift app/Video.swift app/Bench.swift
+RESULT=$("$OUT/Tapper" --selftest)
+echo "self-test: $RESULT"
+[ "$RESULT" = ok ] || exit 1
+
+pkill -x Tapper && sleep 1 || true
+mkdir -p "$BIN" "$APP/Contents/Resources"
+rm -f "$BIN/Tapper" "$BIN/tapper-helper"
+cp "$OUT/Tapper" "$BIN/Tapper"
+cp "$HELPER" "$BIN/tapper-helper"
+chmod +x "$BIN/tapper-helper"
+cp app/AppIcon.icns LICENSE "$APP/Contents/Resources/"
+cp app/Info.plist "$APP/Contents/Info.plist"
+
+# A steady signature keeps the permissions between builds. Without a certificate macOS asks again each time.
+IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 "Apple Development" | sed -E 's/.*"(.*)"/\1/' || true)
+codesign --force --sign "${IDENTITY:--}" "$BIN/tapper-helper" 2>/dev/null
+codesign --force --sign "${IDENTITY:--}" "$APP" 2>/dev/null
+echo "built $APP"

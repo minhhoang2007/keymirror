@@ -1,0 +1,21 @@
+name: Checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Build the app and run its self-test
+        run: ./build.sh "$RUNNER_TEMP"
+      - name: Test the helper
+        run: cargo test --locked --release --manifest-path helper/Cargo.toml
+      - name: Build the mirroring version
+        run: swiftc -O mirroring/main.swift -o "$RUNNER_TEMP/KeyMirror" -framework Cocoa -framework ApplicationServices -framework ScreenCaptureKit

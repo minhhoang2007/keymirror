@@ -1,4 +1,18 @@
 .DS_Store
+*.log
+*.mov
+*.mp4
+clips/
+old/
 build/
-build.log
 screenshots/
+helper/target/
+helper/tapper-helper
+
+# Phone pairing records and signing files
+*pairing*.plist
+*.p12
+*.cer
+*.mobileprovision
+*.pem
+*.key

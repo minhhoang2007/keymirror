@@ -204,7 +204,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
     }
 
     private func updateTitle() {
-        var title = "KeyMirror · \(config.profile ?? "Default") · " + (editing ? "EDIT" : aiming ? "AIMING (` or Esc stops)" : "PLAY")
+        var title = "KeyMirror · \(config.profile ?? "Default") · " + (editing ? "EDIT" : aiming ? "AIMING (` or Esc stops)" : config.gameAim == true ? "PLAY, GAME AIM (Tab: trackpad)" : "PLAY")
         if !keyLags.isEmpty {
             let p50 = keyLags.sorted()[keyLags.count / 2]
             title += String(format: " · key → phone %.1f ms", p50 + oneWay)
@@ -720,6 +720,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
         padTrail.removeAll()
         showAim()
         save()
+        updateTitle()
         screen.announce(config.gameAim == true ? "Game aim" : "Trackpad aim")
     }
 

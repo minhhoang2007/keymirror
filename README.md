@@ -10,11 +10,12 @@ Key mapping for Liên Quân Mobile (Arena of Valor) on iPhone, played from a Mac
 - iPhone with iOS 27 or later and Developer Mode on
 - A USB cable that carries data
 
-## Run
+## Setup
 
-1. Connect the iPhone, unlock it and tap Trust.
-2. Double-click `Run.command`, or run `./build.sh` and open the app from `~/Applications`.
-3. Allow Input Monitoring when macOS asks. Without it the app still works, with slower keys.
+1. Download this repo (**Code > Download ZIP**) and unzip it.
+2. Connect the iPhone, unlock it and tap Trust.
+3. Open `Run.command`. If macOS blocks it, type `bash ` in Terminal, drag the file in and press Return. It builds `KeyMirror.app` into the Applications folder in your home folder and opens it.
+4. Allow Input Monitoring when macOS asks. Without it the app still works, with slower keys.
 
 ## Default keys
 

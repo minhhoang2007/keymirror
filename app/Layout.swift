@@ -35,15 +35,6 @@ func mouseLabel(_ code: UInt16) -> String {
     return names.indices.contains(i) ? names[i] : "M\(i + 1)"
 }
 
-/// A random offset in phone points: normal, standard deviation `sd`, cut at 2.5 sd (Box-Muller). Human taps on the
-/// same spot scatter like this. 0 gives no offset.
-func gaussianOffset(_ sd: Double) -> (Double, Double) {
-    guard sd > 0 else { return (0, 0) }
-    let r = sd * min((-2 * log(Double.random(in: Double.ulpOfOne..<1))).squareRoot(), 2.5)
-    let a = Double.random(in: 0..<(2 * Double.pi))
-    return (r * cos(a), r * sin(a))
-}
-
 /// Moves an aim finger at `p` by a mouse delta (Mac points, as the picture shows it, y down). Returns nil when the
 /// finger would leave the aim circle around `c`. `phonePoints` is the phone's native size in points.
 func aimStep(from p: (Double, Double), center c: (Double, Double), delta: (Double, Double), aim: Aim, rotation: Int,
@@ -89,7 +80,6 @@ func stickPoint(_ b: Binding, _ held: Set<UInt16>, rotation: Int, aspect: Double
 struct Config: Codable {
     var bindings: [Binding] = []
     var rotation = 0     // picture rotation, degrees counterclockwise: 0, 90, 180 or 270
-    var spread: Double? = nil  // phone points: random spread of each touch-down, like a human finger. nil or 0: exact
     var playVideo: Bool? = nil // iPhone: keep the screen picture while playing. nil/false: the phone sends no video then
     var mouseCast: Bool? = nil // true: skills point at the mouse. nil/false: I J K L aim them
     var gameAim: Bool? = nil   // true: the game picks skill targets, the trackpad does nothing
@@ -97,12 +87,11 @@ struct Config: Codable {
     var profile: String? = nil // the game profile in use; its layout is also saved in profiles/<name>.json
 
     /// The current game's controls, as a profile saves them.
-    var layout: Layout { Layout(bindings: bindings, rotation: rotation, spread: spread) }
+    var layout: Layout { Layout(bindings: bindings, rotation: rotation) }
 
     mutating func use(_ l: Layout) {
         bindings = l.bindings
         rotation = l.rotation
-        spread = l.spread
     }
 
     /// ~/Library/Application Support/KeyMirror/settings.json
@@ -139,12 +128,10 @@ struct Config: Codable {
 struct Layout: Codable {
     var bindings: [Binding] = []
     var rotation = 0
-    var spread: Double? = nil
 
-    init(bindings: [Binding] = [], rotation: Int = 0, spread: Double? = nil) {
+    init(bindings: [Binding] = [], rotation: Int = 0) {
         self.bindings = bindings
         self.rotation = rotation
-        self.spread = spread
     }
 
     /// Values from a shared file, kept inside their ranges. Joysticks without 4 keys are dropped.
@@ -152,7 +139,6 @@ struct Layout: Codable {
         func clamp(_ v: Double, _ lo: Double, _ hi: Double, _ fallback: Double) -> Double { v.isFinite ? min(max(v, lo), hi) : fallback }
         var l = self
         l.rotation = [0, 90, 180, 270].contains(rotation) ? rotation : 0
-        l.spread = spread.map { clamp($0, 0, 20, 0) }
         l.bindings = bindings.filter { $0.stick == nil || $0.stick?.keys.count == 4 }.map { b in
             var b = b
             b.x = clamp(b.x, 0, 1, 0.5)
@@ -171,7 +157,6 @@ struct Layout: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         bindings = try c.decodeIfPresent([Binding].self, forKey: .bindings) ?? []
         rotation = try c.decodeIfPresent(Int.self, forKey: .rotation) ?? 0
-        spread = try c.decodeIfPresent(Double.self, forKey: .spread)
     }
 }
 

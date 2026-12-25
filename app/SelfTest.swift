@@ -37,14 +37,11 @@ func selfTest() -> Bool {
           "aim: leaving the circle returns nil (lift and land again)")
     check(mouseLabel(1001) == "RMB" && mouseLabel(1003) == "M4", "mouse button labels")
     check(uniqueName("BGMI", taken: ["BGMI", "BGMI 2"]) == "BGMI 3" && uniqueName("X", taken: []) == "X", "unique profile names")
-    let layout = Layout(bindings: [s, Binding(key: 38, label: "J", x: 0.1, y: 0.2, tap: true)], rotation: 90, spread: 4)
+    let layout = Layout(bindings: [s, Binding(key: 38, label: "J", x: 0.1, y: 0.2, tap: true)], rotation: 90)
     let back = try? decodeLayout(encodeLayout(layout))
-    check(back?.bindings == layout.bindings && back?.rotation == 90 && back?.spread == 4, "profile layout round trip")
+    check(back?.bindings == layout.bindings && back?.rotation == 90, "profile layout round trip")
     check((try? decodeLayout(Data(#"{"bindings": [{"key": 1, "label": "S", "x": 0.5, "y": 0.5}]}"#.utf8)))?.rotation == 0,
-          "a shared layout file without rotation or spread still imports")
-    check(gaussianOffset(0) == (0, 0), "spread 0 is exact")
-    check((0..<1000).allSatisfy { _ in let o = gaussianOffset(3); return (o.0 * o.0 + o.1 * o.1).squareRoot() <= 7.5 + 1e-9 },
-          "spread stays within 2.5 standard deviations")
+          "a shared layout file without rotation still imports")
     let units = annexBUnits([0, 0, 0, 1, 0x40, 1, 0, 0, 1, 0x42, 1, 0, 0, 0, 0, 1, 0x26, 1, 0xAA])
     check(units == [[0x40, 1], [0x42, 1], [0x26, 1, 0xAA]], "Annex-B split")
     // Two arrows measured in the game: pushed (-40, -20) and straight up, both to full range.

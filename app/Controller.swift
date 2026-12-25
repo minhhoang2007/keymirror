@@ -29,7 +29,6 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
     static let aimKey: UInt16 = 50    // ` (left of 1) toggles aiming
     private(set) var aiming = false
     private var aimAt = (0.0, 0.0)    // PLAY: the aim finger's spot, native 0...1
-    private var offsets: [Int: (Double, Double)] = [:]  // PLAY: a finger's random spread offset, native 0...1
     /// PLAY: a skill whose finger is down and follows the mouse.
     private struct Cast {
         let index: Int, finger: Int
@@ -349,13 +348,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
         return any
     }
 
-    /// A spot goes down, with human variance. A quick-tap spot lifts by itself after about 50 ms.
+    /// A spot goes down. A quick-tap spot lifts by itself after about 50 ms.
     private func press(_ b: Binding, source: Int) {
         guard let f = fingers.take(source) else { return }
-        let (x, y) = vary(b.x, b.y, source: source)
-        touch(f, x, y)
+        touch(f, b.x, b.y)
         if b.tap == true {
-            after(tapLength()) {
+            after(0.05) {
                 guard self.fingers.held[source] == f else { return }
                 _ = self.fingers.drop(source)
                 self.helper?.send("u \(f)")
@@ -369,43 +367,6 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
     private var phonePoints: (Double, Double) {
         let s = screen.native.width >= 1000 ? 3.0 : 2.0
         return (Double(screen.native.width) / s, Double(screen.native.height) / s)
-    }
-
-    /// Where one finger tends to land on one control, as a person's habit.
-    private struct Habit {
-        var x = 0.0, y = 0.0  // phone points from the spot
-        let angle = Double.random(in: 0..<Double.pi)  // this control's slant of scatter
-        let ratio = Double.random(in: 0.55...0.9)     // narrower across the slant than along it
-    }
-    private var habits: [Int: Habit] = [:]
-
-    /// A spot plus human-like variance (editor slider "Human variance", phone points), native 0...1. Each control
-    /// keeps a habit that drifts a little with each press and is pulled back toward the spot, so presses cluster
-    /// and wander like a real thumb. Each press scatters around the habit along a slant of its own, and now and then
-    /// one is sloppier. 0: every touch lands exactly on the spot.
-    private func vary(_ x: Double, _ y: Double, source: Int) -> (Double, Double) {
-        let v = config.spread ?? 0
-        guard v > 0 else { return (x, y) }
-        var h = habits[source] ?? Habit()
-        let (sx, sy) = gaussianOffset(v * 0.25)
-        h.x = h.x * 0.85 + sx
-        h.y = h.y * 0.85 + sy
-        habits[source] = h
-        var (gx, gy) = gaussianOffset(v)
-        if Double.random(in: 0..<1) < 0.06 {
-            gx *= 1.8
-            gy *= 1.8
-        }
-        gx *= h.ratio
-        let dx = h.x + gx * cos(h.angle) - gy * sin(h.angle), dy = h.y + gx * sin(h.angle) + gy * cos(h.angle)
-        let p = phonePoints
-        return (min(max(x + dx / p.0, 0), 1), min(max(y + dy / p.1, 0), 1))
-    }
-
-    /// How long a quick tap stays down: 50 ms exact, or with variance 35-110 ms, most near 55 ms.
-    private func tapLength() -> Double {
-        guard (config.spread ?? 0) > 0 else { return 0.05 }
-        return min(max(0.055 * exp(gaussianOffset(0.3).0), 0.035), 0.11)
     }
 
     // MARK: skills
@@ -793,7 +754,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
     }
 
     /// Where a new aim swipe lands: on the side of the area away from the mouse's direction, half way to the ring,
-    /// so the swipe has room to run (a thumb re-plants behind its direction of travel). Plus human variance.
+    /// so the swipe has room to run (a thumb re-plants behind its direction of travel).
     private func aimLanding(_ b: Binding, toward d: (Double, Double)) -> (Double, Double) {
         var x = b.x, y = b.y
         let (nx, ny) = toNativeDirection(d.0, d.1, config.rotation)
@@ -803,7 +764,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
             x -= nx / len * back / p.0
             y -= ny / len * back / p.1
         }
-        return vary(min(max(x, 0), 1), min(max(y, 0), 1), source: Controller.aimSource)
+        return (min(max(x, 0), 1), min(max(y, 0), 1))
     }
 
     /// A mouse button while aiming presses the spots bound to it (LMB fire, RMB scope, ...).
@@ -827,17 +788,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
         let source = Controller.stickSource + i
         if held.isEmpty {
             if let f = fingers.drop(source) { helper?.send("u \(f)") }
-            offsets[source] = nil
         } else if let f = fingers.held[source] {
             if !stickSettling.contains(i) { moveStick(i, f) }  // else the pending first move uses the new keys
         } else if let f = fingers.take(source) {
             // Down at the center, then move one display frame later: a floating joystick takes its origin from
-            // where the finger lands, and iOS would merge two positions sent within one frame. Spread shifts the
-            // whole stick for this touch, so the push distance stays exact.
+            // where the finger lands, and iOS would merge two positions sent within one frame.
             let b = config.bindings[i]
-            let (cx, cy) = vary(b.x, b.y, source: source)
-            offsets[source] = (cx - b.x, cy - b.y)
-            touch(f, cx, cy)
+            touch(f, b.x, b.y)
             stickSettling.insert(i)
             after(0.02) {
                 self.stickSettling.remove(i)
@@ -851,8 +808,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
     private func moveStick(_ i: Int, _ finger: Int) {
         let aspect = Double(screen.native.width / screen.native.height)
         let (x, y) = stickPoint(config.bindings[i], stickKeys[i, default: []], rotation: config.rotation, aspect: aspect)
-        let o = offsets[Controller.stickSource + i] ?? (0, 0)
-        touch(finger, min(max(x + o.0, 0), 1), min(max(y + o.1, 0), 1))
+        touch(finger, x, y)
     }
 
     /// EDIT: the key pressed after a click binds the clicked spot or tap marker. Esc cancels. Delete removes the
@@ -930,7 +886,6 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
     private func liftAll() {
         stickKeys.removeAll()
         stickSettling.removeAll()
-        offsets.removeAll()
         casts.removeAll()
         castKeys.removeAll()
         padOrigin = nil
@@ -1040,7 +995,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
     @objc func newProfile() {
         setAiming(false)
         guard let name = ask("New profile (one per game)", "Game") else { return }
-        open(uniqueName(name, taken: Profiles.names()), Layout(rotation: config.rotation, spread: config.spread))
+        open(uniqueName(name, taken: Profiles.names()), Layout(rotation: config.rotation))
         if !editing { toggleEdit() }
     }
 
@@ -1143,8 +1098,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
     // MARK: editor panel
 
     private var panel: NSPanel?
-    private var quickBox: NSButton!, layerSeg: NSSegmentedControl!, aimSlider: NSSlider!, varSlider: NSSlider!
-    private var aimLabel: NSTextField!, varLabel: NSTextField!, selLabel: NSTextField!
+    private var quickBox: NSButton!, layerSeg: NSSegmentedControl!, aimSlider: NSSlider!
+    private var aimLabel: NSTextField!, selLabel: NSTextField!
 
     /// The EDIT side panel: what to do, in words, plus the per-game sliders.
     private func buildPanel() {
@@ -1166,9 +1121,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
         quickBox = NSButton(checkboxWithTitle: "Quick tap: lift after ~50 ms even when the key stays down", target: self, action: #selector(toggleQuickTap))
         layerSeg = NSSegmentedControl(labels: ["Both", "On foot", "Vehicle"], trackingMode: .selectOne, target: self, action: #selector(layerChanged(_:)))
         aimSlider = NSSlider(value: 1, minValue: 0.2, maxValue: 4, target: self, action: #selector(aimChanged(_:)))
-        varSlider = NSSlider(value: 0, minValue: 0, maxValue: 12, target: self, action: #selector(varianceChanged(_:)))
         aimLabel = text("")
-        varLabel = text("")
         selLabel = text("", bold: true)
         let views: [NSView] = [
             text("1 · Buttons", size: 13, bold: true),
@@ -1184,7 +1137,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
             text("Works in:", size: 11), layerSeg,
             button("Delete selected", #selector(deleteSelected)),
             text("3 · This game", size: 13, bold: true),
-            aimLabel, aimSlider, varLabel, varSlider,
+            aimLabel, aimSlider,
             text("Play: ` aims (mouse turns the camera), Esc stops. Caps Lock on: vehicle keys. ⌘R turns the picture. ⌘E: done.", size: 11),
         ]
         let stack = NSStackView(views: views)
@@ -1192,7 +1145,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
         stack.alignment = .leading
         stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: 14, right: 16)
-        for v: NSView in [aimSlider, varSlider, layerSeg] { v.widthAnchor.constraint(equalToConstant: 268).isActive = true }
+        for v: NSView in [aimSlider, layerSeg] { v.widthAnchor.constraint(equalToConstant: 268).isActive = true }
         p.contentView = stack
         p.setContentSize(stack.fittingSize)
         panel = p
@@ -1229,10 +1182,6 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
         aimSlider.doubleValue = aim?.speed ?? 1
         aimLabel.stringValue = aim.map { String(format: "Aim sensitivity: %.2f× (this app's own; ⌘[ ⌘] in play)", $0.speed) }
             ?? "Aim sensitivity: add an aim area first"
-        let v = config.spread ?? 0
-        varSlider.doubleValue = v
-        varLabel.stringValue = v == 0 ? "Human variance: off (every touch exact)"
-            : String(format: "Human variance: ~%.1f pt, each touch lands like a thumb", v)
     }
 
     @objc func layerChanged(_ s: NSSegmentedControl) {
@@ -1249,14 +1198,6 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuItemValidation, N
     @objc func aimChanged(_ s: NSSlider) {
         guard let i = config.bindings.firstIndex(where: { $0.aim != nil }) else { return }
         config.bindings[i].aim?.speed = (s.doubleValue * 20).rounded() / 20
-        save()
-        updatePanel()
-    }
-
-    @objc func varianceChanged(_ s: NSSlider) {
-        let v = (s.doubleValue * 2).rounded() / 2
-        config.spread = v == 0 ? nil : v
-        habits.removeAll()
         save()
         updatePanel()
     }

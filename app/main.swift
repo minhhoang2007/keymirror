@@ -1,4 +1,4 @@
-// Keyboard and trackpad controls for an iPhone over USB.
+// Key mapping for Liên Quân Mobile on an iPhone, over USB.
 import AppKit
 
 signal(SIGPIPE, SIG_IGN)  // a helper that died must not kill the app when the app writes to it

@@ -1,6 +1,6 @@
 # KeyMirror
 
-Keyboard and trackpad controls for an iPhone, over a USB cable. Keys become touches on the phone, up to five at once.
+Key mapping for Liên Quân Mobile (Arena of Valor) on iPhone, played from a Mac keyboard and trackpad over a USB cable. Keys become touches on the phone, up to five at once.
 
 ## Requirements
 

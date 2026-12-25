@@ -1,5 +1,5 @@
 // Video: Annex-B HEVC frames from a helper, shown on an AVSampleBufferDisplayLayer as soon as each one arrives
-// (no clock, no buffering). Both helpers send the same frames, so this one path serves the simulator and the iPhone.
+// (no clock, no buffering).
 import AVFoundation
 import CoreMedia
 
@@ -22,7 +22,7 @@ final class Video {
     func feed(_ frame: [UInt8], key: Bool) {
         let renderer = layer.sampleBufferRenderer
         if renderer.status == .failed {
-            NSLog("tapper: video decode failed (%@), asking for a key frame", String(describing: renderer.error))
+            NSLog("keymirror: video decode failed (%@), asking for a key frame", String(describing: renderer.error))
             renderer.flush()
             waitForKey = true
             onNeedKeyFrame?()

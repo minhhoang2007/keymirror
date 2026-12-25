@@ -869,7 +869,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tapper-helper"
+name = "keymirror-helper"
 version = "0.1.0"
 dependencies = [
  "idevice",
